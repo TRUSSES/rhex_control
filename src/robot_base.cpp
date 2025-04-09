@@ -6,9 +6,9 @@ RobotBase::RobotBase(std::vector<int> motor_can_ids){
     motor_can_ids_ = motor_can_ids;
     for (int i = 0; i < motor_can_ids.size(); i++) {
         motors_.push_back(CubemarsControl(motor_can_ids[i], sock_));
-        RCLCPP_INFO(logger_, "Entering MIT mode...");
+        // RCLCPP_INFO(logger_, "Entering MIT mode...");
         motors_[i].enterMITMode();
-        RCLCPP_INFO(logger_, "Entered MIT mode");
+        // RCLCPP_INFO(logger_, "Entered MIT mode");
     }
 
     for(int i = 0; i < motor_can_ids.size(); i++) {
@@ -23,16 +23,46 @@ RobotBase::~RobotBase() {
 
 void RobotBase::setMotorsIdle() {
     for (auto& motor : motors_) {
-        motor.sendCommandMITMode(0, 0, 0, 0, 0);
+        motor.sendCommandMITMode(0, 0, 0, 4, 0);
     }
 }
 
 void RobotBase::zeroMotors() {
     for (auto& motor : motors_) {
-        RCLCPP_INFO(logger_, "Zeroing motor...");
+        // RCLCPP_INFO(logger_, "Zeroing motor...");
         motor.zeroMotor();
-        RCLCPP_INFO(logger_, "Zeroed motor");
+        // RCLCPP_INFO(logger_, "Zeroed motor");
     }
+}
+
+void RobotBase::stand() {
+    // Parameters: we want to achieve a 90° rotation (pi/2 radians)
+    // within a fixed stand duration.
+    const float stand_angle = M_PI / 2; // target rotation in radians
+    const float stand_duration = 0.5;   // duration in seconds to reach the target angle
+    // Calculate the velocity required so that stand_angle = velocity * stand_duration.
+    float stand_velocity = stand_angle / stand_duration; // ≈1.57 rad/s
+
+    
+    auto start_time = std::chrono::steady_clock::now();
+    while (std::chrono::duration<float>(std::chrono::steady_clock::now() - start_time).count() < stand_duration) {
+        // Command velocity to each motor based on its group.
+        for (size_t i = 0; i < motors_.size(); ++i) {
+            float velocity_command = 0.0;
+            if (i < 3) {
+                // Right motors: command positive velocity.
+                velocity_command = stand_velocity;
+            } else {
+                // Left motors: command negative velocity (i.e. reversed direction).
+                velocity_command = -stand_velocity;
+            }
+            
+            motors_[i].sendCommandMITMode(0.0, velocity_command, 0, 4, 0);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    // After moving for the desired duration, stop the movement:
+    setMotorsIdle();
 }
 
 void RobotBase::stopMotors() {
@@ -41,9 +71,9 @@ void RobotBase::stopMotors() {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));  // Small delay
     }
     for(auto& motor : motors_){
-        RCLCPP_INFO(logger_, "Exiting MIT mode...");
+        // RCLCPP_INFO(logger_, "Exiting MIT mode...");
         motor.exitMITMode();
-        RCLCPP_INFO(logger_, "Exited MIT mode");
+        // RCLCPP_INFO(logger_, "Exited MIT mode");
     }
 }
 
@@ -92,7 +122,7 @@ std::vector<CubemarsControl>& RobotBase::getMotors() {
 
 int RobotBase::openSocket() {
     // 1.Create socket
-    RCLCPP_INFO(logger_, "Opening Socket...");
+    // RCLCPP_INFO(logger_, "Opening Socket...");
     sock_ = socket(PF_CAN, SOCK_RAW, CAN_RAW);
     if (sock_ < 0)
     {
@@ -121,13 +151,13 @@ int RobotBase::openSocket() {
         exit(0);
         return 1;
     }
-    RCLCPP_INFO(logger_, "Opened Socket");
+    // RCLCPP_INFO(logger_, "Opened Socket");
     return 0;
 }
 
 int RobotBase::closeSocket() {
-    RCLCPP_INFO(logger_, "Closing Socket...");
+    // RCLCPP_INFO(logger_, "Closing Socket...");
     close(sock_);
-    RCLCPP_INFO(logger_, "Closed Socket");
+    // RCLCPP_INFO(logger_, "Closed Socket");
     return 0;
 }
